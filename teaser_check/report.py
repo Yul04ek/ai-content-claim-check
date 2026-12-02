@@ -358,20 +358,32 @@ def build_report(rows: list[dict], teaser: str, title: str = "Teaser check", pac
         for r in code_by_line.get(i, []):
             tags.append(_code_tag(r, pack))
             flagged = flagged or bool(r.get("verdict"))
+        split = len(sent_ids.get(i, [])) > 1  # a line of several sentences: each sentence gets its own marks, as the judge read it
+        parts = []
         for k in sent_ids.get(i, []):
             entries = by_sentence.get(k, [])
+            sent_tags = []
             if not entries:
-                what = "" if len(sent_ids[i]) == 1 else f": \u201c{html.escape(sentences[k][1][:90])}\u201d"
-                tags.append(f'<div class="tag grey">Nobody checked this statement{what}. The judge did not read it and no code rule covers it</div>')
+                what = "" if not split else f": \u201c{html.escape(sentences[k][1][:90])}\u201d"
+                sent_tags.append(f'<div class="tag grey">Nobody checked this statement{what}. The judge did not read it and no code rule covers it</div>')
             for r in code_by_sentence.get(k, []):
-                tags.append(_code_tag(r, pack))
+                sent_tags.append(_code_tag(r, pack))
                 flagged = flagged or bool(r.get("verdict"))
             jtags, jflag = _judge_tags(entries, pack)
-            tags += jtags
+            sent_tags += jtags
             flagged = flagged or jflag
+            if split:
+                sflag = jflag or any(r.get("verdict") for r in code_by_sentence.get(k, []))
+                scls = "flag" if sflag else ("good" if entries else "")
+                parts.append(f'<div class="ln sent {scls}"><div class="t">{html.escape(sentences[k][1])}</div>{"".join(sent_tags)}</div>')
+            else:
+                tags += sent_tags
         read = [k for k in sent_ids.get(i, []) if by_sentence.get(k)]
         cls = "flag" if flagged else ("good" if read else "")
-        html_lines.append(f'<div class="ln {cls}"><div class="t">{text}</div>{"".join(tags)}</div>')
+        if split:  # every sentence with its own judge and code marks; marks of the whole line come last
+            html_lines.append(f'<div class="ln {cls}">{"".join(parts)}{"".join(tags)}</div>')
+        else:
+            html_lines.append(f'<div class="ln {cls}"><div class="t">{text}</div>{"".join(tags)}</div>')
     n_read = n_ok + n_flag
     total = len(sentences) + n_code  # all statements, headings not counted
     pct = round(100 * n_ok / n_read) if n_read else 0

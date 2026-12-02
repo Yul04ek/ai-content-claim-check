@@ -1099,10 +1099,10 @@ def test_offer_block_is_checked_against_the_table_word_for_word():
     assert any("not word for word" in r["reason"] for r in short)
 
 
-def test_entry_offer_must_come_first_and_the_need_must_not_copy_the_offer():
+def test_offer_order_is_free_and_the_need_must_not_copy_the_offer():
     pro_first = _block("AURA AI Pro") + "\n" + _block("AURA AI Free")
-    assert [r["text"] for r in det.offer_block_checks(pro_first, V2PACK)] == ["first offer"]
-    assert [r["text"] for r in det.offer_block_checks(_block("AURA AI Pro"), V2PACK)] == ["first offer"]
+    assert det.offer_block_checks(pro_first, V2PACK) == []  # Free has no fixed place since 27 Nov
+    assert det.offer_block_checks(_block("AURA AI Pro"), V2PACK) == []  # a teaser without Free is fine
     copied = _block("AURA AI Enterprise", need="A team with tailored workspace configuration and security needs.")
     rows = det.offer_block_checks(_block("AURA AI Free") + "\n" + copied, V2PACK)
     assert len(rows) == 1 and rows[0]["text"].startswith("Company need: A team with tailored workspace")
@@ -1112,7 +1112,7 @@ def test_entry_offer_must_come_first_and_the_need_must_not_copy_the_offer():
 def test_made_up_placeholder_is_reported_and_old_packs_are_skipped():
     body = _block("AURA AI Free") + "How AURA helps: [No data in the reference for this field]\n"
     assert [r["kind"] for r in det.offer_block_checks(body, V2PACK)] == ["placeholder"]
-    assert [r["kind"] for r in det.offer_block_checks("Offer: [Add: more information needed - Free, Offer]", V2PACK)] == ["rule"]  # only "first offer": the agreed form is no placeholder row
+    assert det.offer_block_checks("Offer: [Add: more information needed - Free, Offer]", V2PACK) == []  # the agreed form is no placeholder row
     assert det.offer_block_checks(_block("AURA AI Free"), {"approved_aura_offers": [{"id": "O1", "name": "AURA AI Free", "text": "x"}]}) == []
 
 
@@ -1258,3 +1258,18 @@ if __name__ == "__main__":
         fn()
         print("ok  ", name)
     print(f"\n{len(tests)} tests passed")
+
+
+def test_one_hypothesis_is_enough_and_no_overlap_block_has_none():
+    one = "Hypothesis: Acme has two engineers and may use the chat to plan its launch."
+    assert not [r for r in det.deterministic_checks(one, one, PACK, RECORD) if "labelled hypothes" in r["text"]]
+    none = "Offer: AURA AI Free ($0)\nCompany need: No overlap found in the evidence."
+    assert not [r for r in det.deterministic_checks(none, none, PACK, RECORD) if "labelled hypothes" in r["text"]]
+    nothing = "Acme is a company with two engineers."
+    assert ("rule", "0 labelled hypothesis") in kinds(det.deterministic_checks(nothing, nothing, PACK, RECORD))
+
+
+def test_figure_word_is_not_flagged_when_the_sources_use_it():
+    body = "In 2025 Acme grew its MRR from around $11,000 to around $14,300."
+    assert [r["text"] for r in det.deterministic_checks(body, body, PACK, RECORD + "\nWe grew our MRR from around $11,000") if r["kind"] == "flag" and r["text"] == "MRR"] == []
+    assert [r["text"] for r in det.deterministic_checks(body, body, PACK, RECORD) if r["kind"] == "flag" and r["text"] == "MRR"] == ["MRR"]

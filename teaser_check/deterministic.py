@@ -132,6 +132,8 @@ def deterministic_checks(text: str, body: str, pack: dict, record_text: str) -> 
         sentence = body[start:min(end) if end else len(body)]
         if NEGATION.search(sentence):  # "revenue ... have not been established" states an unknown, it is not a figure
             continue
+        if re.search(r"\b%s\b" % re.escape(match.group(0)), record_text, re.I):  # the sources use the word themselves ("MRR" in a recap)
+            continue
         # Name the word in the note, so the reader sees which one it is.
         rows.append(make_row("flag", match.group(0),
                              reason=f"Business-figure word “{match.group(0)}”. The pack contains no such figure."))
@@ -141,9 +143,10 @@ def deterministic_checks(text: str, body: str, pack: dict, record_text: str) -> 
 
     tags = set(re.findall(r"^\W*(H\d)\b", body, re.M))  # "H1: ..." counts as a labelled hypothesis
     hypotheses = max(len(re.findall(r"\bhypothesis\b", body, re.I)), len(tags), numbered_items_under_hypotheses(body))
-    if hypotheses < 2:
+    # One offer is enough (fewer is better than an offer without a fit); the "No overlap found" block has none at all
+    if hypotheses < 1 and not re.search(r"no overlap found", body, re.I):
         rows.append(make_row("rule", f"{hypotheses} labelled hypothesis", "Needs Human Verification", "rule_broken",
-                             "none", reason="The teaser needs 2-3 clearly labelled hypotheses."))
+                             "none", reason="The teaser needs 1-3 clearly labelled hypotheses."))
     elif hypotheses > 3:
         rows.append(make_row("flag", f"{hypotheses} labelled hypotheses", reason="More than 3 hypotheses."))
     return rows
@@ -267,7 +270,8 @@ def shared_run(text: str, source: str, size: int = 3) -> str:
 
 def offer_block_checks(body: str, pack: dict) -> list[dict]:
     """The lines of every offer block are checked against the offer table (Tapiwa's), where code can do it exactly:
-    the Offer line and the Limits word for word, the entry offer first, the need not copied from the offer, no made-up placeholder.
+    the Offer line and the Limits word for word, the need not copied from the offer, no made-up placeholder.
+    The order of the offers is not checked (27 Nov: the generator puts the strongest offer first; Free has no fixed place).
     A mismatch row carries the table's own text as the quote. Offers without table fields (old packs) are skipped."""
     rows: list[dict] = []
     offers = [o for o in pack.get("approved_aura_offers", []) if o.get("offer_line")]
@@ -299,10 +303,6 @@ def offer_block_checks(body: str, pack: dict) -> list[dict]:
         if run:
             rows.append(make_row("rule", f"Company need: {block['company need'][:160]}", "Needs Human Verification", "rule_broken", "none", "",
                                  f"The Company need repeats the wording of the offer ('{run}'). A need must come from the company's evidence."))
-    defaults = [o for o in offers if o.get("default")]
-    if defaults and (not matched or matched[0] is None or not matched[0].get("default")):
-        rows.append(make_row("rule", "first offer", "Needs Human Verification", "rule_broken", "none", defaults[0]["offer_line"],
-                             f"{defaults[0]['name']} is the entry offer and must be the first offer of the teaser."))
     for m in ODD_PLACEHOLDER.finditer(body):
         if any(m.group(0) in line for line in flagged_lines):
             continue  # already reported as a changed Limits line
