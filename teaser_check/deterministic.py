@@ -9,7 +9,7 @@ from .pack import known_ids, known_urls
 
 HEADER = re.compile(r"INTERNAL REVIEW ONLY", re.I)
 # Everything from the first of these headings on (sources, unknowns) is a list, not a claim for the judge.
-TAIL_HEADING = re.compile(r"^\W*(source notes?|sources?|unknowns?)\b", re.I | re.M)
+TAIL_HEADING = re.compile(r"^[^\w\[]*(source notes?|sources?|unknowns?)\b", re.I | re.M)  # a line "[Unknown: ...]" inside the snapshot is not a heading
 ID_REF = re.compile(r"\b([SF]\d+)\b")
 PACK_ID = re.compile(r"\b[SFA]\d+\b|_\d+")  # S1, F2, A3 and group IDs such as Test_001 are labels, not figures
 URL = re.compile(r"https?://[^\s)\]>,;]+")
@@ -42,6 +42,15 @@ def loose(text: str) -> str:
     """Letters and digits only, lower case. A quotation is compared with the page text this way, because the snapshot
     often has line breaks and a space before a full stop ("open-source\n. This") that a copied quotation does not have."""
     return re.sub(r"[\W_]+", "", norm(text))
+
+
+TEASER_MARK = re.compile(r"^[ \t]*=+[ \t]*TEASER[ \t]*=+[ \t]*$", re.M)
+
+
+def teaser_part(text: str) -> str:
+    """Generator output has two parts (analysis, then the line === TEASER ===, then the teaser). Only the teaser is checked."""
+    marks = list(TEASER_MARK.finditer(text))
+    return text[marks[-1].end():].strip() if marks else text
 
 
 def split_teaser(text: str) -> tuple[str, str]:
@@ -146,7 +155,7 @@ def deterministic_checks(text: str, body: str, pack: dict, record_text: str) -> 
     # One offer is enough (fewer is better than an offer without a fit); the "No overlap found" block has none at all
     if hypotheses < 1 and not re.search(r"no overlap found", body, re.I):
         rows.append(make_row("rule", f"{hypotheses} labelled hypothesis", "Needs Human Verification", "rule_broken",
-                             "none", reason="The teaser needs 1-3 clearly labelled hypotheses."))
+                             "none", reason="The teaser needs at least 1 clearly labelled hypothesis (at most 3)."))
     elif hypotheses > 3:
         rows.append(make_row("flag", f"{hypotheses} labelled hypotheses", reason="More than 3 hypotheses."))
     return rows

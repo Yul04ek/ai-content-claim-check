@@ -1252,6 +1252,40 @@ def test_csv_says_who_decided_each_row():
                                              "code (the judge did not read it)", "code (checked the judge's source)"]
 
 
+def test_unknown_line_inside_the_snapshot_does_not_cut_the_offer_blocks():
+    from teaser_check.deterministic import split_teaser
+    text = ("## Company snapshot\nA fact.\n[Unknown: team size]\n\n## Opportunity hypotheses\n"
+            "Offer: X\nHypothesis: Y.\n\n## Source notes\nhttps://a.example, read on 2026-11-05")
+    body, tail = split_teaser(text)
+    assert "Hypothesis: Y." in body and tail.strip().startswith("## Source notes")
+    body2, tail2 = split_teaser("Facts.\n\nUnknowns:\n- size")
+    assert tail2.strip().startswith("Unknowns:")
+
+
+def test_rubric_n5_asks_for_no_company_info_and_older_rubrics_do_not():
+    from teaser_check.judge import FINDING_TO_VERDICT, load_rubric, output_format
+    n5, n4 = load_rubric("skills/experiments/n5.md"), load_rubric("skills/experiments/n4.md")
+    assert "no_company_info" in output_format(n5) and "no_company_info" not in output_format(n4)
+    assert FINDING_TO_VERDICT["no_company_info"] == "Needs Human Verification"
+    assert "UNKNOWN LINES" in n5 and "NO OVERLAP BLOCK" in n5 and "product fact, not about the company" in n5
+
+
+def test_absence_statements_stay_supported_without_a_quote_but_are_marked():
+    from teaser_check.judge import ClaimJudgement, apply_rules
+    for text in ("Marrowlight's team size is unknown.", "No overlap found in the evidence."):
+        row = apply_rules(ClaimJudgement(claim=text, finding="supported", source_ref="none", record_quote="", reason="Sources give none."), "SOURCE S1 text")
+        assert row["verdict"] == "Supported" and "code cannot check it" in row["reason"]
+    row = apply_rules(ClaimJudgement(claim="Tuta has 3 million users.", finding="supported", source_ref="none", record_quote="", reason="ok"), "x")
+    assert row["verdict"] == "Needs Human Verification"  # any other statement still needs its quote
+
+
+def test_only_the_text_after_the_teaser_line_is_checked():
+    from teaser_check.deterministic import teaser_part
+    text = "PROFILE: team: 5\nN1 | need | \"=== TEASER ===\" is not a line\n=== TEASER ===\n## Company snapshot\nA fact."
+    assert teaser_part(text) == "## Company snapshot\nA fact."
+    assert teaser_part("## Company snapshot\nA fact.") == "## Company snapshot\nA fact."
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     for name, fn in tests:

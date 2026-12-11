@@ -167,6 +167,13 @@ Run: `python tests/test_claim_check.py`, `python -m claim_check --dry-run`, `pyt
 - Reading the report: Judge = a model compared the statement with the source; Code = word-for-word check (the judge's quote found in the source or offer table; Offer and Limits against the table). The code does not check that the whole statement follows from the quote. "verified" only says the judge accepted the statement.
 - Open: Tallowick and Marrowlight on Claude + Terra; several repeats per input; the rule "a plan or roadmap is not a need" (waiting for Yuliia's yes); budget rule (b); stronger judge models (GPT-5.6 Sol, GPT-5.5) need Tapiwa's approval of credits; gold labels for Pirsch, Tallowick, Marrowlight as two separate sets (prompt examples and an independent test); sync of main scenario 8368082; questions to Tapiwa (budget for a stronger model, early-stage test companies, number of offers, flags); the old plan lines above that say "Free first" or "2-3 hypotheses" are history.
 
+## Status 11 Dec (judge n6, YL-004B)
+
+- Rubric `skills/experiments/n6.md` = n5 adapted to the generator prompt v5.5 (PROFILE / NEEDS / OFFERS / Selected): Fit is a conflict check (missing information is not a conflict), availability is its own question (Q5), partial is `supported` (not `assumption_as_fact`), a feature that only stores or tracks does not meet a need for people to do the work, a planned offer written as available is `promise`. NOT calibrated, not yet run on a model. The same text is in Make module 3 of test scenario 8846926 (typed by hand, not diffed; the master copy is this file).
+- n6 needs the code of rubric n5 (finding `no_company_info`, absence claims "[Unknown: x]" and "No overlap found" without a quote). That code had been only in a local working copy; it is committed now with n5.md. `teaser_part()` cuts the generator output at the line `=== TEASER ===`; only the teaser is judged.
+- `teaser_lab_colab.ipynb` now clones `main`, takes `evidence_<company>.txt` + `teaser_<company>.txt`, builds the pack with the 7 approved offers (`packs/pack_Test_001_approved_v2.json`) and runs n6 (default model gemini-3.6-flash, one request per teaser).
+- Known mismatch: the code rules "INTERNAL REVIEW ONLY label" and "sign-up invitation" and the 500-word flag (counts Source notes) belong to the old format; the v5.5 generator prompt forbids a status line and a sign-up invitation, so a dry run shows these as false alarms. Not changed (needs a decision).
+
 ## Known limitations / TODO
 
 - The check finds wrong statements, not missing ones: a dropped recommendation or a lost caveat (for example the severity limit "the status is displayed") is not detected.

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from claim_check.common import COLUMNS, make_row
 
-from .deterministic import deterministic_checks, split_teaser
+from .deterministic import deterministic_checks, split_teaser, teaser_part
 from .judge import FINDING_TO_VERDICT, apply_rules
 from .postchecks import citation_checks, coverage_checks, text_checks
 from .pack import load_pack, pack_to_text
@@ -37,6 +37,7 @@ def overall(rows: list[dict], dry_run: bool) -> str:
 
 def check_teaser(pack: dict, teaser_text: str, judge) -> tuple[list[dict], dict]:
     record_text = pack_to_text(pack)
+    teaser_text = teaser_part(teaser_text)  # only what follows the line === TEASER ===, if the file has it
     body, tail = split_teaser(teaser_text)
     # Lines with a placeholder are not claims: the judge does not see them, a person must fill them in
     placeholders = PLACEHOLDER.findall(body)

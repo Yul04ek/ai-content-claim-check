@@ -29,10 +29,14 @@ FINDING_TEXT = {
     "hypothesis_without_fact": "Hypothesis without a fact behind it",
     "aura_offer_unverified": "AURA offer not on the approved list",
     "weak_evidence": "Quote chosen poorly",
+    "no_company_info": "Only product information",
     "supported": "Judge accepted it",
     "rule_broken": "Rule check (code)",
 }
 BASIS_TEXT = {"strong": "strong", "partial": "partial", "weak": "weak", "none": "none"}  # words shown for the link to the sources
+
+
+from .judge import ABSENCE_NOTE  # noqa: E402
 
 
 def _basis_note(r: dict) -> str:
@@ -54,7 +58,7 @@ def _find_span(teaser: str, text: str):
 
 
 def _clean_reason(text: str) -> str:
-    return (text or "").replace(" [quote NOT found in pack]", "").replace(" [no supporting quote given]", "").strip()
+    return (text or "").replace(" [quote NOT found in pack]", "").replace(" [no supporting quote given]", "").replace(" [absence: stated by the judge, code cannot check it]", "").strip()
 
 
 def _words(text: str) -> set[str]:
@@ -193,7 +197,11 @@ def _judge_tags(entries: list[dict], pack: dict | None, quote_line: bool = True)
     judge's quote was found word for word in that source (a verified row whose quote is not found is downgraded)."""
     tags, flagged = [], False
     for r in entries:
-        if r.get("finding") == "supported":
+        if r.get("finding") == "supported" and ABSENCE_NOTE in (r.get("reason") or ""):
+            # "X is unknown" / "No overlap found": nothing to quote, so the code compared nothing. Say so instead of "quote checked".
+            tags.append(f'<div class="tag ok"><b>Judge:</b> {html.escape(_clean_reason(r.get("reason")))}</div>')
+            tags.append('<div class="tag grey"><b>Code:</b> not checked. An absence has no text to quote; the judge\'s word stands.</div>')
+        elif r.get("finding") == "supported":
             where = _source_html(r.get("source_field", ""), pack)
             if r.get("basis") and r.get("reason"):  # a rubric with a fit rating (n4): show the judge's own judgement
                 tags.append(f'<div class="tag ok"><b>Judge:</b> {html.escape(_clean_reason(r.get("reason")))} Evidence: {where}.{_basis_note(r)}</div>')

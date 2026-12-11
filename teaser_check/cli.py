@@ -9,6 +9,7 @@ from pathlib import Path
 from claim_check.common import ROOT
 from claim_check.config import get_client, get_env
 
+from .deterministic import teaser_part
 from .judge import judge_with_llm, judged_lines, load_rubric, no_judge
 from .pack import load_pack
 from .report import build_report
@@ -42,7 +43,7 @@ def main() -> None:
         rows, tokens = run_suite(args.suite, judge, args.dry_run, args.only)
     else:
         pack = load_pack(args.pack)
-        text = open(args.teaser, encoding="utf-8").read()
+        text = teaser_part(open(args.teaser, encoding="utf-8").read())  # the report shows the teaser only
         rows, tokens = check_teaser(pack, text, judge)
         rows = [{"case": "single", "id": pack["group_id"], **r} for r in rows]
         print("Result  :", overall(rows, args.dry_run))

@@ -17,10 +17,10 @@ SKILL_FILE = ROOT / "skills" / "teaser-judge.md"
 Finding = Literal[
     "supported", "not_in_pack", "contradicted", "assumption_as_fact", "overgeneralised",
     "meaning_shifted", "promise", "hypothesis_unlabelled", "hypothesis_without_fact", "aura_offer_unverified",
-    "weak_evidence",
+    "weak_evidence", "no_company_info",
 ]
 # Findings a rubric must ask for with a line "EXTRA FINDINGS: a, b"; older rubrics (n1, n2 ...) keep their list unchanged.
-OPTIONAL_FINDINGS = {"weak_evidence"}
+OPTIONAL_FINDINGS = {"weak_evidence", "no_company_info"}
 
 # One place to change how findings map to the three verdicts.
 FINDING_TO_VERDICT = {
@@ -35,6 +35,7 @@ FINDING_TO_VERDICT = {
     "hypothesis_without_fact": "Needs Human Verification",
     "aura_offer_unverified": "Needs Human Verification",
     "weak_evidence": "Needs Human Verification",  # the Evidence quote of the teaser is chosen poorly (rubric n3)
+    "no_company_info": "Needs Human Verification",  # the sources hold only product information, no fact about the company (rubric n5)
 }
 
 
@@ -144,6 +145,11 @@ def quote_in_pack(quote: str, record_text: str) -> bool:
     return bool(pieces) and all(p in norm(record_text) for p in pieces)
 
 
+# A statement that something is missing has no quote. The judge's word stands (rubric n5), and the report says that code did not check it.
+ABSENCE_CLAIM = re.compile(r"\bunknown\b|^\s*no overlap found", re.I)
+ABSENCE_NOTE = " [absence: stated by the judge, code cannot check it]"
+
+
 def apply_rules(j: ClaimJudgement, record_text: str) -> dict:
     """Finding -> verdict, and the judge's quote is verified against the pack."""
     verdict = FINDING_TO_VERDICT[j.finding]
@@ -152,6 +158,8 @@ def apply_rules(j: ClaimJudgement, record_text: str) -> dict:
         reason += " [quote NOT found in pack]"
         if verdict == "Supported":
             verdict = "Needs Human Verification"
+    elif verdict == "Supported" and not j.record_quote and ABSENCE_CLAIM.search(j.claim):
+        reason += ABSENCE_NOTE  # "X is unknown" / "No overlap found": there is no text to quote; code cannot check an absence
     elif verdict == "Supported" and not j.record_quote:
         verdict = "Needs Human Verification"
         reason += " [no supporting quote given]"
