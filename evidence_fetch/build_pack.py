@@ -8,7 +8,18 @@ import json
 import re
 from pathlib import Path
 
-HEADER = re.compile(r"^SOURCE: (?P<url>\S+?), read on (?P<date>\d{4}-\d{2}-\d{2})\s*$")
+HEADER = re.compile(r"^\s*SOURCE:\s*(?P<url>\S+?),\s*read on\s+(?P<date>\d{4}-\d{2}-\d{2})\s*(?:PAGE DATE:\s*(?P<page>.*?))?\s*$", re.I)
+SOURCE_START = re.compile(r"^\s*SOURCE\s*:")  # upper case on purpose: a page line "Source: Reuters" is not a header
+INVISIBLE = dict.fromkeys(map(ord, "\ufeff\u200b\u200c\u200d\u2060"))  # BOM and zero-width characters
+
+
+def normalize_evidence(text: str) -> str:
+    """One clean shape for any evidence file: no BOM or zero-width characters, \\n line ends, no-break spaces as spaces,
+    no spaces at the end of a line. The words stay the same, so quotes still match."""
+    text = text.translate(INVISIBLE).replace("\r\n", "\n").replace("\r", "\n").replace("\u00a0", " ")
+    return "\n".join(line.rstrip() for line in text.split("\n"))
+
+
 UNKNOWNS = [
     "Current funding status and any later rounds", "Current team size", "Revenue, customer numbers and traction",
     "How the company manages its planning and business documents", "Which tools it uses",
@@ -19,10 +30,13 @@ UNKNOWNS = [
 def parse_make_evidence(text: str) -> list[dict]:
     """Split the pasted evidence into sources. Each block: SOURCE line, PAGE DATE line, then the page text."""
     sources, current = [], None
+    text = normalize_evidence(text)
+    starts = sum(bool(SOURCE_START.match(line)) for line in text.splitlines())
     for line in text.splitlines():
         m = HEADER.match(line)
         if m:
-            current = {"url": m["url"], "date_read": m["date"], "page_date": "", "lines": []}
+            page = (m["page"] or "").strip()
+            current = {"url": m["url"], "date_read": m["date"], "page_date": "" if page.lower().startswith("none") else page, "lines": []}
             sources.append(current)
         elif current is not None:
             if line.startswith("PAGE DATE:") and not current["lines"] and not current["page_date"]:
@@ -32,6 +46,8 @@ def parse_make_evidence(text: str) -> list[dict]:
                 current["lines"].append(line)
     if not sources:
         raise ValueError("No 'SOURCE: <address>, read on <date>' line found")
+    if starts != len(sources):  # a SOURCE line in a shape we cannot read would silently lose a whole page
+        raise ValueError(f"{starts} lines start with SOURCE but only {len(sources)} could be read as 'SOURCE: <address>, read on <date>'")
     for s in sources:
         s["text"] = "\n".join(s.pop("lines")).strip()
     return sources
@@ -63,7 +79,7 @@ def main(argv=None):
     ap.add_argument("--offers-table-date", default="", help="date the offer table was read (copied), shown in the report")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
-    sources = parse_make_evidence(Path(a.evidence).read_text(encoding="utf-8"))
+    sources = parse_make_evidence(Path(a.evidence).read_text(encoding="utf-8-sig"))  # utf-8-sig: a file saved with a BOM must not lose its first source
     offers = json.loads(Path(a.offers).read_text(encoding="utf-8"))
     pack = build_pack(sources, a.group, a.record, a.label, a.website, offers)
     if a.offers_table_url:

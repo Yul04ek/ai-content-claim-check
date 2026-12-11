@@ -112,6 +112,48 @@ def test_pack_without_facts_works_in_the_checker():
     assert isinstance(rows, list)
 
 
+def test_file_with_bom_keeps_its_first_source():
+    import tempfile, json
+    from evidence_fetch.build_pack import parse_make_evidence
+    text = "\ufeffSOURCE: https://a.example/one, read on 2026-11-05\nPAGE DATE: none shown\nFirst page.\nSOURCE: https://a.example/two, read on 2026-11-05\nSecond page.\n"
+    assert [x["url"] for x in parse_make_evidence(text)] == ["https://a.example/one", "https://a.example/two"]
+    with tempfile.TemporaryDirectory() as d:
+        ev, out = Path(d) / "e.txt", Path(d) / "p.json"
+        ev.write_bytes(text.encode("utf-8"))  # BOM written as three bytes
+        offers = Path(d) / "o.json"
+        offers.write_text("{}", encoding="utf-8")
+        from evidence_fetch.build_pack import main
+        main([str(ev), "--group", "G", "--record", "R", "--label", "x", "--offers", str(offers), "--out", str(out)])
+        assert len(json.loads(out.read_text(encoding="utf-8"))["sources"]) == 2
+
+
+def test_evidence_in_any_common_shape_is_read_the_same():
+    from evidence_fetch.build_pack import parse_make_evidence
+    clean = ("SOURCE: https://a.example/one, read on 2026-11-05\nPAGE DATE: none shown\nFirst page with a no-break\u00a0space.\n"
+             "SOURCE: https://a.example/two, read on 2026-11-06\nPAGE DATE: 2026-10-01\nSecond page.\n")
+    want = parse_make_evidence(clean)
+    assert [x["url"] for x in want] == ["https://a.example/one", "https://a.example/two"]
+    assert want[1]["page_date"] == "2026-10-01" and "no-break space" in want[0]["text"]
+    for variant in ("\ufeff" + clean, clean.replace("\n", "\r\n"), clean.replace("\n", "  \n"), "\u200b" + clean,
+                    clean.replace("SOURCE: https://a.example/two", "  SOURCE:  https://a.example/two"),
+                    clean.replace("\nPAGE DATE: none shown", " PAGE DATE: none shown")):
+        assert [(x["url"], x["date_read"], x["page_date"], x["text"]) for x in parse_make_evidence(variant)] == \
+               [(x["url"], x["date_read"], x["page_date"], x["text"]) for x in want], repr(variant[:40])
+
+
+def test_a_source_line_that_cannot_be_read_stops_instead_of_losing_the_page():
+    from evidence_fetch.build_pack import parse_make_evidence
+    bad = "SOURCE: https://a.example/one, read on 2026-11-05\nText.\nSOURCE: https://a.example/two\nMore text.\n"
+    try:
+        parse_make_evidence(bad)
+    except ValueError as error:
+        assert "2 lines start with SOURCE but only 1" in str(error)
+    else:
+        raise AssertionError("a lost source must stop the build")
+    ok = "SOURCE: https://a.example/one, read on 2026-11-05\nSource: Reuters said so.\nText.\n"
+    assert len(parse_make_evidence(ok)) == 1
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:

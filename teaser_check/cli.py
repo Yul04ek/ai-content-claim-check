@@ -43,7 +43,7 @@ def main() -> None:
         rows, tokens = run_suite(args.suite, judge, args.dry_run, args.only)
     else:
         pack = load_pack(args.pack)
-        text = teaser_part(open(args.teaser, encoding="utf-8").read())  # the report shows the teaser only
+        text = teaser_part(open(args.teaser, encoding="utf-8-sig").read())  # the report shows the teaser only
         rows, tokens = check_teaser(pack, text, judge)
         rows = [{"case": "single", "id": pack["group_id"], **r} for r in rows]
         print("Result  :", overall(rows, args.dry_run))
