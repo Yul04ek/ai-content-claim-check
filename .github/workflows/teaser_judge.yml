@@ -21,10 +21,10 @@ on:
         type: boolean
         default: false
       rubric:
-        description: "Rubric of the judge (n3 = the one in use, n4 = draft with a fit rating)"
+        description: "Rubric of the judge (n6 = for the generator prompt v5.5 and the default, n3 = the old one, n4 = draft with a fit rating)"
         type: choice
-        options: ["n3", "n4"]
-        default: "n3"
+        options: ["n6", "n3", "n4"]
+        default: "n6"
       model:
         description: "Gemini model (each model has its own free daily quota)"
         type: string
@@ -79,6 +79,6 @@ jobs:
             args="$args --limit $LIMIT"
           fi
           if [ "$DRY_RUN" = "true" ]; then args="$args --dry-run"; fi
-          case "$RUBRIC" in (n3|n4) args="$args --rubric skills/experiments/$RUBRIC.md";; (*) echo "unknown rubric"; exit 1;; esac
+          case "$RUBRIC" in (n3|n4|n6) args="$args --rubric skills/experiments/$RUBRIC.md";; (*) echo "unknown rubric"; exit 1;; esac
           if [ "$AGAIN" = "true" ]; then args="$args --again"; fi
           python -m teaser_check.db_judge $args
