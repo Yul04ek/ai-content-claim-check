@@ -27,6 +27,7 @@ from claim_check.config import DailyQuotaExhausted, get_client, get_env
 from evidence_fetch.build_pack import build_pack, parse_make_evidence
 
 from .experiment import patient
+from .deterministic import teaser_part
 from .judge import judge_with_llm, judged_lines, load_rubric, no_judge
 from .pipeline import check_teaser, overall
 from .report import build_report
@@ -154,7 +155,7 @@ def check_one(row: dict, judge, model: str, rubric: str, pdf: bool) -> dict:
         return {**base, "status": "FAILED", "error": f"{type(error).__name__}: {error}"[:500]}
     title = f"{row['label']} | teaser {row['teaser_id']} (version {row['version']})"
     meta = f"rubric {Path(rubric).stem} | model {model}"
-    report_html = build_report([dict(r) for r in rows], row["teaser_text"], title, pack, meta)
+    report_html = build_report([dict(r) for r in rows], teaser_part(row["teaser_text"]), title, pack, meta)  # the report shows what was checked: the teaser only
     pdf_note, report_path = None, None
     if pdf:
         object_path = f"{row['company_id']}/teaser-{row['teaser_id']}_{Path(rubric).stem}_{model}.pdf"

@@ -61,6 +61,14 @@ def test_done_row_without_pdf():
     json.dumps(values["result"])  # the raw result can be stored as JSON
 
 
+def test_report_shows_only_the_teaser_part():
+    analysis = ('PROFILE: team: 4\nN1 | need | explicit | undated | "Tallowick is a small team of four people." | https://example.com/team\n'
+                "Selected: none\n=== TEASER ===\n")
+    plain = dj.check_one(ROW, no_judge, "m", "r", pdf=False)
+    with_analysis = dj.check_one({**ROW, "teaser_text": analysis + TEASER}, no_judge, "m", "r", pdf=False)
+    assert plain["statements"] == with_analysis["statements"]  # the analysis lines are not statements of the report
+
+
 def test_missing_text_gives_failed_row():
     values = dj.check_one({**ROW, "teaser_text": None}, no_judge, "m", "r", pdf=False)
     assert values["status"] == "FAILED" and "teaser_inputs" in values["error"]

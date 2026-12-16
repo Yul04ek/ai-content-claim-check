@@ -1286,6 +1286,14 @@ def test_only_the_text_after_the_teaser_line_is_checked():
     assert teaser_part("## Company snapshot\nA fact.") == "## Company snapshot\nA fact."
 
 
+def test_label_above_the_teaser_line_counts_as_present():
+    judge = lambda rec, text: ([], {})
+    body = "## Company snapshot\nA fact."
+    label_rows = lambda text: [r for r in pl.check_teaser(PACK, text, judge)[0] if r["kind"] == "rule" and r["text"] == "INTERNAL REVIEW ONLY"]
+    assert not label_rows("DRAFT, NOT APPROVED. INTERNAL REVIEW ONLY.\nPROFILE: team: 5\n=== TEASER ===\n" + body)
+    assert len(label_rows("PROFILE: team: 5\n=== TEASER ===\n" + body)) == 1  # no label anywhere: still reported
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     for name, fn in tests:

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from claim_check.common import COLUMNS, make_row
 
-from .deterministic import deterministic_checks, split_teaser, teaser_part
+from .deterministic import HEADER, deterministic_checks, split_teaser, teaser_part
 from .judge import FINDING_TO_VERDICT, apply_rules
 from .postchecks import citation_checks, coverage_checks, text_checks
 from .pack import load_pack, pack_to_text
@@ -37,6 +37,7 @@ def overall(rows: list[dict], dry_run: bool) -> str:
 
 def check_teaser(pack: dict, teaser_text: str, judge) -> tuple[list[dict], dict]:
     record_text = pack_to_text(pack)
+    label_present = bool(HEADER.search(teaser_text))  # the label sits above the line === TEASER ===, which is cut off below
     teaser_text = teaser_part(teaser_text)  # only what follows the line === TEASER ===, if the file has it
     body, tail = split_teaser(teaser_text)
     # Lines with a placeholder are not claims: the judge does not see them, a person must fill them in
@@ -44,6 +45,8 @@ def check_teaser(pack: dict, teaser_text: str, judge) -> tuple[list[dict], dict]
     body = "\n".join(line for line in body.splitlines() if not PLACEHOLDER.search(line))
     rows = [make_row("placeholder", p, reason="A person must fill this in before approval.") for p in placeholders]
     rows += deterministic_checks(teaser_text, body, pack, record_text) + text_checks(teaser_text, body, tail, pack)
+    if label_present:  # the label was seen in the whole text: no "label is missing" row for a label that is there
+        rows = [r for r in rows if not (r["kind"] == "rule" and r["text"] == "INTERNAL REVIEW ONLY")]
     judgements, tokens = judge(record_text, body)
     if judgements:  # with no judge (dry run) every line would be 'not judged'
         # Evidence quotes, the Offer line and the Limits line are checked by code (when the pack has the table fields)
